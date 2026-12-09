@@ -1103,8 +1103,8 @@ function renderMap(){
     '<div class="herostats"><div class="hs"><b>'+done+'/'+LEVELS.length+'</b><span>casos</span></div><div class="hs"><b>'+exOk+'/'+LEVELS.length+'</b><span>exámenes aprobados</span></div><div class="hs"><b>'+st+' ★</b><span>estrellas</span></div>'+(last!==null?'<div class="hs"><b>'+last+'%</b><span>último simulacro</span></div>':'')+'</div>'+
     '<div class="rankbar"><div class="trk"><div class="fill" style="width:'+pct+'%"></div></div><div class="lb"><span>'+rk[1]+'</span><span>'+(nx?('Próximo: '+nx[1]+' ('+nx[0]+' ★)'):'Rango máximo')+'</span></div></div></section>'+
     missionHTML()+rvb+alert+
-    '<div class="modes3"><button class="mode" id="mSim"><span class="mi">🎓</span><span><b>Simulacro de final</b><span>Mezcla de las 3 unidades, con preguntas para escribir o dictar.</span></span></button>'+
-    '<button class="mode" id="mMazo"><span class="mi">🃏</span><span><b>Mazo de tarjetas</b><span>'+allCards().length+' tarjetas de los 23 temas.</span></span></button>'+
+    '<div class="modes3"><button class="mode" id="mSim"><span class="mi">🎓</span><span><b>Simulacro de final</b><span>'+(doneCount()<3?'Se habilita al terminar 3 casos (llevás '+doneCount()+').':(doneCount()===LEVELS.length?'Las 3 unidades, con preguntas para escribir o dictar.':'Parcial: solo de los casos que ya jugaste.'))+'</span></span></button>'+
+    '<button class="mode" id="mMazo"><span class="mi">🃏</span><span><b>Mazo de tarjetas</b><span>'+(studiedCards().length?studiedCards().length+' tarjetas de los temas que ya jugaste.':'Se llena con los casos que vas terminando.')+'</span></span></button>'+
     '<button class="mode" id="mPlan2"><span class="mi">🗓</span><span><b>Plan al 22/12</b><span>Qué toca cada día, a 2 hs.</span></span></button>'+
     '<button class="mode" id="mLib"><span class="mi">📒</span><span><b>Tu libreta</b><span>Todo lo aprendido, por caso.</span></span></button>'+
     '<button class="mode" id="mRel" '+(relampagoPool().length<5?'disabled':'')+'><span class="mi">⚡</span><span><b>Repaso relámpago</b><span>'+(relampagoPool().length<5?'Se habilita al resolver tu primer caso.':'10 decisiones mezcladas.')+'</span></span></button></div>'+
@@ -1447,21 +1447,24 @@ function finishExam(){
 }
 
 /* ================= mazo de flashcards ================= */
+function studiedTemas(){var o={};LEVELS.forEach(function(l){if(isDone(l.id))o[temaNum(l.tema)]=1;});return o;}
+function doneCount(){return LEVELS.filter(function(l){return isDone(l.id);}).length;}
+function studiedCards(){var st=studiedTemas();return allCards().filter(function(c){return st[c.t];});}
 function allCards(){var out=[];for(var t=1;t<=23;t++){var B=BANK[t];if(!B)continue;B.fc.forEach(function(c,i){out.push({k:t+':'+i,t:t,f:c.f,b:c.b,z:(t<=11?'imp':((t>=12&&t<=14)||(t>=20&&t<=22)?'exp':'tri'))});});}return out;}
 var mz=null;
 function renderMazo(filter){
   stopSpeak();hideSheet();cur=null;filter=filter||'rep';
-  var all=allCards(),pool=all.filter(function(c){return filter==='all'||(filter==='rep'?S.fc[c.k]!==1:c.z===filter);});
+  var all=studiedCards(),pool=all.filter(function(c){return filter==='all'||(filter==='rep'?S.fc[c.k]!==1:c.z===filter);});
   pool=shuffle(pool).sort(function(a,b){return (S.fc[b.k]===2?1:0)-(S.fc[a.k]===2?1:0);}).slice(0,15);
   var known=all.filter(function(c){return S.fc[c.k]===1;}).length;
   mz={pool:pool,i:0,filter:filter};
-  h('<div class="lib"><h2>🃏 Mazo de tarjetas</h2><p style="color:var(--muted);margin:0">'+all.length+' tarjetas de los 23 temas. Ya sabés <b>'+known+'</b>. Las que marcás "a repasar" vuelven primero.</p>'+
+  h('<div class="lib"><h2>🃏 Mazo de tarjetas</h2><p style="color:var(--muted);margin:0">'+(all.length?all.length+' tarjetas de los '+Object.keys(studiedTemas()).length+' temas que ya jugaste. Ya sabés <b>'+known+'</b>. Las que marcás "a repasar" vuelven primero. Cuando terminás un caso nuevo, sus tarjetas se suman solas.':'Todavía no jugaste ningún caso. Las tarjetas de cada tema aparecen acá cuando terminás su caso.')+'</p>'+
     '<div class="seg">'+[['rep','Las que me faltan'],['all','Todas mezcladas'],['imp','Importación'],['exp','Exportación'],['tri','Tributación']].map(function(x){return '<button data-f="'+x[0]+'" class="'+(x[0]===filter?'on':'')+'">'+x[1]+'</button>';}).join('')+'</div><div id="mzb"></div><div class="endbtns"><button class="btn ghostb" id="lb">← Volver al mapa</button></div></div>');
   app.querySelectorAll('[data-f]').forEach(function(b){b.onclick=function(){renderMazo(b.dataset.f);};});
   document.getElementById('lb').onclick=renderMap;mzShow();
 }
 function mzShow(){var box=document.getElementById('mzb');if(!box)return;
-  if(!mz.pool.length){box.innerHTML='<div class="libcase"><p class="empty">¡No quedan tarjetas en este grupo! Probá con "Todas mezcladas".</p></div>';return;}
+  if(!mz.pool.length){box.innerHTML='<div class="libcase"><p class="empty">'+(studiedCards().length?'No hay tarjetas pendientes en este grupo: o ya las sabés, o es una zona que todavía no empezaste. Probá con "Todas mezcladas".':'Jugá tu primer caso y acá aparecen sus tarjetas.')+'</p></div>';return;}
   if(mz.i>=mz.pool.length){sWin();box.innerHTML='<div class="libcase" style="text-align:center"><h3>🎉 Ronda terminada</h3><p>'+mz.pool.length+' tarjetas repasadas.</p><button class="btn" id="mzag">Otra ronda</button></div>';document.getElementById('mzag').onclick=function(){renderMazo(mz.filter);};return;}
   var c=mz.pool[mz.i];
   box.innerHTML='<p class="tfprog" style="text-align:center">Tarjeta '+(mz.i+1)+' de '+mz.pool.length+' · Tema '+c.t+' · '+ZNAME[c.z]+'</p><button class="fcard bigflash" id="fc" style="width:100%"><div class="fin"><div class="ff">'+c.f+'</div><div class="fb">'+c.b+'</div></div></button><p class="note" style="text-align:center">Respondela en voz alta y tocá la tarjeta para ver si acertaste.</p><div class="fcbtns hide" id="fcb"><button class="btn" style="background:var(--err);border-bottom-color:#7d2f13" id="no">↻ A repasar</button><button class="btn okb" id="si">✓ La sabía</button></div>';
@@ -1471,20 +1474,22 @@ function mzShow(){var box=document.getElementById('mzb');if(!box)return;
 }
 
 /* ================= simulacro (modo final) ================= */
-function bankMCQ(t){var B=BANK[t];if(!B)return null;var p=B.q.concat(B.lq);if(!p.length)return null;var q=p[Math.floor(Math.random()*p.length)];
+function bankMCQ(t,used){var B=BANK[t];if(!B)return null;var p=B.q.concat(B.lq).filter(function(x){return !used||!used[x.q];});if(!p.length)return null;var q=p[Math.floor(Math.random()*p.length)];if(used)used[q.q]=1;
   return {t:'choice',temaLbl:'Tema '+t,tema:String(t).padStart(2,'0'),q:'<span class="steptag tag-brief">Tema '+t+'</span><br>'+q.q,opts:q.o.map(function(o,i){return {x:o,ok:q.ok.indexOf(i)>=0,why:q.ok.indexOf(i)>=0?(q.exp||'Correcto.'):('La correcta es: '+q.o[q.ok[0]]+'. '+(q.exp||''))};})};}
-function levelSteps(type,filt){var out=[];LEVELS.forEach(function(l){l.steps.forEach(function(s){if(s.t===type&&(!filt||filt(s,l))){var c=Object.assign({},s);c.tema=l.tema;out.push(c);}});});return out;}
+function levelSteps(type,filt){var out=[];LEVELS.forEach(function(l){if(!isDone(l.id))return;l.steps.forEach(function(s){if(s.t===type&&(!filt||filt(s,l))){var c=Object.assign({},s);c.tema=l.tema;out.push(c);}});});return out;}
 function startSim(){
-  confT++;var steps=[],temas=shuffle([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]);
-  [4,3,12,20].forEach(function(t){var i=temas.indexOf(t);temas.splice(i,1);temas.unshift(t);});
-  temas.slice(0,10).forEach(function(t){var q=bankMCQ(t);if(q)steps.push(q);});
+  var st=studiedTemas(),nT=Object.keys(st).length,full=doneCount()===LEVELS.length;
+  if(doneCount()<3){h('<div class="card introcase"><span class="examflag">🎓 Modo final</span><h2>Simulacro de final</h2><div class="bubble">El simulacro se arma solo con los temas que ya jugaste, para no tomarte nada que todavía no viste. Se habilita cuando termines <b>3 casos</b> (llevás '+doneCount()+').</div><div class="cont"><button class="btn big" id="go">← Volver al mapa</button></div></div>');document.getElementById('go').onclick=renderMap;return;}
+  confT++;var steps=[],temas=shuffle(Object.keys(st).map(Number)),used={};
+  [4,3,12,20].forEach(function(t){var i=temas.indexOf(t);if(i<0)return;temas.splice(i,1);temas.unshift(t);});
+  for(var r0=0;r0<4&&steps.length<10;r0++)temas.forEach(function(t){if(steps.length>=10)return;var q=bankMCQ(t,used);if(q)steps.push(q);});
   var tfs=levelSteps('tf');if(tfs.length)steps.push(tfs[Math.floor(Math.random()*tfs.length)]);
   var calcs=levelSteps('calc',function(s,l){return l.crit||['04','10','11','20'].indexOf(l.tema)>=0;});if(calcs.length)steps.push(calcs[Math.floor(Math.random()*calcs.length)]);
   var real=shuffle(levelSteps('multi',function(s){return s.exam;})).slice(0,2);steps=steps.concat(real);
-  var opens=[];shuffle([1,2,3,4,6,8,10,12,13,15,16,18,19,20,23]).slice(0,3).forEach(function(t){var B=BANK[t];if(!B||!B.rq.length)return;var r=B.rq[Math.floor(Math.random()*Math.min(2,B.rq.length))];opens.push({t:'open',k:r.k,q:r.q,a:r.a,tema:String(t).padStart(2,'0'),temaLbl:'Tema '+t});});
+  var pref=[1,2,3,4,6,8,10,12,13,15,16,18,19,20,23].filter(function(t){return st[t];});if(pref.length<3)pref=temas.slice();var opens=[];shuffle(pref).slice(0,3).forEach(function(t){var B=BANK[t];if(!B||!B.rq.length)return;var r=B.rq[Math.floor(Math.random()*Math.min(2,B.rq.length))];opens.push({t:'open',k:r.k,q:r.q,a:r.a,tema:String(t).padStart(2,'0'),temaLbl:'Tema '+t});});
   steps=shuffle(steps).concat(opens);
   cur={lv:{id:'sim',title:'Simulacro de final'},li:-1,idx:-1,errors:0,steps:steps,mode:'sim',openScores:[],stepErr:{}};
-  h('<div class="card introcase"><span class="examflag">🎓 Modo final</span><h2>Simulacro de final</h2><div class="bubble">'+steps.length+' consignas mezcladas de las tres unidades, como en una mesa real: preguntas de opción múltiple, verdadero o falso, una cuenta de la cátedra, dos preguntas del <b>examen real de regímenes especiales</b> y, al final, '+opens.length+' preguntas para responder <b>escribiendo o dictando</b>.</div><ul class="objs"><li>Duración estimada: 40 a 50 minutos.</li><li>Las explicaciones aparecen igual: equivocarte acá es lo mejor que te puede pasar antes del 22.</li><li>Al terminar, te dice qué temas reforzar.</li></ul><div class="cont"><button class="btn big" id="go">Empezar el simulacro →</button></div></div>');
+  h('<div class="card introcase"><span class="examflag">🎓 Modo final</span><h2>Simulacro de final</h2>'+'<div class="bubble">'+(full?'':'<b>Simulacro parcial:</b> solo entran los '+nT+' temas que ya jugaste. El completo, con las tres unidades, se arma cuando termines los 23 casos.<br><br>')+steps.length+' consignas mezcladas'+(full?' de las tres unidades':'')+', como en una mesa real: preguntas de opción múltiple, verdadero o falso, una cuenta de la cátedra, '+(real.length?'dos preguntas del <b>examen real de regímenes especiales</b> y':'')+' al final, '+opens.length+' preguntas para responder <b>escribiendo o dictando</b>.</div><ul class="objs"><li>Duración estimada: 40 a 50 minutos.</li><li>Las explicaciones aparecen igual: equivocarte acá es lo mejor que te puede pasar antes del 22.</li><li>Al terminar, te dice qué temas reforzar.</li></ul><div class="cont"><button class="btn big" id="go">Empezar el simulacro →</button></div></div>');
   document.getElementById('go').onclick=next;
 }
 function finishSim(){
@@ -1521,7 +1526,7 @@ var PLAN=[
  {d:'2026-12-20',l:'Dom 20',g:'Simulacro 2',tk:[{k:'sim'},{k:'rel'}]},
  {d:'2026-12-21',l:'Lun 21',g:'Día liviano: libreta, tarjetas y 5 preguntas en voz alta. Dormir temprano.',tk:[{k:'lib'},{k:'mazo',n:15},{k:'oral',n:5}]},
  {d:'2026-12-22',l:'Mar 22',g:'🎓 Final de Valoración Aduanera',tk:[],exam:true}];
-function weakCases(z){var out=[];LEVELS.forEach(function(l,i){var r=S.levels[l.id],ex=S.exams[l.id];var flojo=(r&&r.done&&r.stars<3)||(ex&&ex.best<50)||(S.weak[l.tema]>0);if(!flojo)return;
+function weakCases(z){var out=[];LEVELS.forEach(function(l,i){var r=S.levels[l.id],ex=S.exams[l.id];if(!(r&&r.done)&&!ex)return;var flojo=(r&&r.done&&r.stars<3)||(ex&&ex.best<50)||(S.weak[l.tema]>0);if(!flojo)return;
   if(z&&z!=='all'&&!(z==='expTri'?l.zone!=='imp':l.zone===z))return;out.push(i);});return out;}
 function taskInfo(t,d){
   var isT=d===today();
